@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SanityOS Focus Mode Tracker</title>
+    <style>
+        :root {
+            --bg-base: #030712;
+            --glass-bg: rgba(255, 255, 255, 0.03);
+            --glass-panel: rgba(15, 23, 42, 0.4);
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --glass-border-light: rgba(255, 255, 255, 0.15);
+            --text-main: rgba(255, 255, 255, 0.95);
+            --text-muted: rgba(255, 255, 255, 0.55);
+            --accent-blue: #3b82f6;
+            --accent-blue-bg: rgba(59, 130, 246, 0.15);
+            --danger: #ef4444;
+            --danger-bg: rgba(239, 68, 68, 0.15);
+            --success: #22c55e;
+            --success-bg: rgba(34, 197, 94, 0.15);
+            --border: rgba(255, 255, 255, 0.1);
+            --radius: 16px;
+            --radius-lg: 24px;
+            --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font-sans);
+            background-color: var(--bg-base);
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(30, 58, 138, 0.25), transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(15, 23, 42, 0.3), transparent 40%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            line-height: 1.5;
+        }
+
+        /* Glass Form Elements */
+        input, select, button {
+            font-family: inherit;
+            font-size: 0.95rem;
+            border-radius: var(--radius);
+        }
+
+        input, select {
+            width: 100%;
+            padding: 14px;
+            background: rgba(0, 0, 0, 0.2);
+            border: 1px solid var(--glass-border);
+            color: var(--text-main);
+            margin-bottom: 12px;
+            outline: none;
+            transition: all 0.3s ease;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        input:focus, select:focus { 
+            border-color: rgba(59, 130, 246, 0.5); 
+            background: rgba(0,0,0,0.4);
+            box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+        }
+
+        button {
+            padding: 12px 18px;
+            background: var(--glass-panel);
+            color: var(--text-main);
+            border: 1px solid var(--glass-border);
+            cursor: pointer;
+            font-weight: 500;
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            transition: all 0.3s ease;
+        }
+
+        button:hover { 
+            background: rgba(255, 255, 255, 0.08); 
+            border-color: var(--glass-border-light);
+        }
+
+        button.primary {
+            background: var(--accent-blue-bg);
+            border-color: rgba(59, 130, 246, 0.4);
+            color: #eff6ff;
+            box-shadow: 0 4px 12px rgba(59, 130, 246, 0.1);
+        }
+
+        button.primary:hover { 
+            background: rgba(59, 130, 246, 0.25);
+            border-color: rgba(59, 130, 246, 0.6);
+            box-shadow: 0 4px 16px rgba(59, 130, 246, 0.2);
+        }
+        
+        button.success { 
+            background: var(--success-bg); 
+            border-color: rgba(34, 197, 94, 0.4);
+            color: #f0fdf4; 
+        }
+        button.success:hover {
+            background: rgba(34, 197, 94, 0.25); 
+            border-color: rgba(34, 197, 94, 0.6);
+        }
+
+        /* Screens */
+        .screen { display: none; flex-direction: column; flex: 1; height: 100vh; overflow: hidden; }
+        .screen.active { display: flex; }
+
+        /* Auth Container */
+        .auth-container {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .auth-card {
+            background: var(--glass-panel);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid var(--glass-border);
+            padding: 40px;
+            border-radius: var(--radius-lg);
+            width: 100%;
+            max-width: 450px;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+
+        .auth-card h1 { font-size: 2.2rem; margin-bottom: 8px; font-weight: 600; letter-spacing: -0.5px; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .auth-card p { color: var(--text-muted); margin-bottom: 24px; font-size: 0.95rem; }
+        .helper-text { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 8px; display: block; font-weight: 500;}
+
+        /* Top Nav */
+        .top-nav {
+            background: rgba(15, 23, 42, 0.6);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--glass-border);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+        }
+
+        .nav-brand { font-weight: 700; font-size: 1.25rem; letter-spacing: -0.5px; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .nav-links { display: flex; gap: 8px; overflow-x: auto;}
+        
+        .nav-btn {
+            background: transparent;
+            border: 1px solid transparent;
+            padding: 8px 16px;
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            border-radius: 20px;
+            backdrop-filter: none;
+            box-shadow: none;
+        }
+        .nav-btn.active { 
+            color: var(--text-main); 
+            background: rgba(255, 255, 255, 0.08);
+            border-color: var(--glass-border);
+            box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+        .nav-btn:hover:not(.active) { color: var(--text-main); background: rgba(255, 255, 255, 0.04); }
+        
+        .user-info { display: flex; align-items: center; gap: 12px; font-size: 0.9rem; color: var(--text-muted); }
+
+        /* Dashboard & Layout */
+        .content-area { flex: 1; overflow-y: auto; padding: 32px; }
+        .split-dashboard { display: flex; gap: 32px; height: 100%; }
+
+        .panel {
+            background: var(--glass-panel);
+            backdrop-filter: blur(24px);
+            -webkit-backdrop-filter: blur(24px);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius-lg);
+            padding: 32px;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 16px 40px rgba(0,0,0,0.2), inset 0 1px 0 rgba(255,255,255,0.05);
+        }
+
+        .panel-left { flex: 2; overflow-y: auto; }
+        .panel-right { flex: 1; min-width: 400px; overflow-y: auto; }
+
+        h2 { font-size: 1.4rem; margin-bottom: 6px; font-weight: 600; letter-spacing: -0.3px; text-shadow: 0 1px 2px rgba(0,0,0,0.2);}
+        .subtitle { color: var(--text-muted); font-size: 0.95rem; margin-bottom: 24px; }
+
+        /* Calendar Grid */
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 12px;
+        }
+
+        .cal-day {
+            background: rgba(0, 0, 0, 0.15);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            min-height: 110px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .cal-day:hover { background: rgba(0,0,0,0.25); transform: translateY(-2px); }
+
+        .day-num { font-size: 0.85rem; font-weight: 600; color: var(--text-muted); margin-bottom: 4px;}
+        
+        .cal-event-badge {
+            font-size: 0.75rem;
+            padding: 6px 8px;
+            border-radius: 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            background: rgba(255, 255, 255, 0.06);
+            border-left: 3px solid var(--accent-blue);
+            color: var(--text-main);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        .cal-event-badge.high-priority { border-left-color: var(--danger); }
+
+        /* Task Cards */
+        .task-card {
+            background: rgba(0, 0, 0, 0.15);
+            border: 1px solid var(--glass-border);
+            border-radius: var(--radius);
+            padding: 20px;
+            margin-bottom: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        .task-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            background: rgba(0, 0, 0, 0.25);
+        }
+
+        .task-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .task-title { font-weight: 600; font-size: 1.05rem; letter-spacing: -0.2px;}
+        .task-meta { font-size: 0.85rem; color: var(--text-muted); margin-top: 6px; }
+        
+        .priority-badge {
+            font-size: 0.75rem;
+            padding: 4px 10px;
+            border-radius: 20px;
+            font-weight: 600;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+        .priority-badge.p-high { background: var(--danger-bg); color: #fca5a5; border-color: rgba(239, 68, 68, 0.2); }
+
+        .task-actions { display: flex; gap: 10px; flex-wrap: wrap;}
+        .task-actions button { padding: 8px 14px; font-size: 0.85rem; border-radius: 12px; }
+
+        /* Add Task Form */
+        .add-task-form {
+            background: rgba(0, 0, 0, 0.15);
+            padding: 20px;
+            border-radius: var(--radius);
+            margin-bottom: 28px;
+            border: 1px solid var(--glass-border);
+        }
+        
+        .form-row { display: flex; gap: 16px; }
+        .form-row > * { flex: 1; }
+
+        /* Center Layouts */
+        .center-card { max-width: 650px; margin: 0 auto; }
+
+        .proud-list { list-style: none; margin-bottom: 28px; }
+        .proud-list li {
+            padding: 16px;
+            background: var(--success-bg);
+            border: 1px solid rgba(34, 197, 94, 0.2);
+            margin-bottom: 10px;
+            border-radius: var(--radius);
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            color: #a7f3d0;
+            font-weight: 500;
+        }
+
+        .checkbox-fake {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(16, 185, 129, 0.6);
+            border-radius: 6px;
+            display: inline-block;
+            background: rgba(16, 185, 129, 0.2);
+            position: relative;
+        }
+        .checkbox-fake::after {
+            content: '';
+            position: absolute;
+            left: 6px;
+            top: 2px;
+            width: 5px;
+            height: 10px;
+            border: solid #fff;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+
+        /* Modal Overlay */
+        .modal-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+        }
+        .modal-overlay.active { display: flex; }
+        
+        .modal-content {
+            background: var(--bg-surface);
+            padding: 24px;
+            border-radius: 12px;
+            max-width: 400px;
+            width: 100%;
+            border: 1px solid var(--border);
+            text-align: center;
+        }
+        
+        .wheel-container { position: relative; width: 240px; height: 240px; margin: 24px auto; display: none; }
+        .wheel-pointer { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); width: 0; height: 0; border-left: 12px solid transparent; border-right: 12px solid transparent; border-top: 20px solid var(--text-main); z-index: 10; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.5)); }
+        .roulette-wheel { width: 100%; height: 100%; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.15); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5); position: relative; overflow: hidden; background: rgba(255, 255, 255, 0.05); }
+        .wheel-label-wrapper { position: absolute; top: 50%; left: 50%; width: 120px; height: 24px; margin-top: -12px; transform-origin: 0 50%; z-index: 2; }
+        .wheel-label { padding-left: 24px; padding-right: 10px; font-size: 0.8rem; font-weight: 500; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 1px 1px 4px rgba(0,0,0,0.9); }
+    </style>
+</head>
+<body>
+
+    <!-- SCREEN 0: Landing -->
+    <div id="screen-landing" class="screen active">
+        <div class="auth-container">
+            <div class="auth-card" style="text-align: center;">
+                <h1 style="margin-bottom: 12px;">Welcome to SanityOS</h1>
+                <p style="margin-bottom: 8px;">Defeat procrastination and take control of your time debt</p>
+                <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 24px;">Created by Sakshi M</p>
+                <button class="primary" onclick="goToAuth(false)" style="margin-bottom: 12px;">Sign In</button>
+                <button onclick="goToAuth(true)">Sign Up</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 1: Onboarding and Auth -->
+    <div id="screen-auth" class="screen">
+        <div class="auth-container">
+            <div class="auth-card">
+                <h1>SanityOS Auth</h1>
+                <p id="signup-warning" style="display: none; font-weight: bold; color: var(--danger); margin-bottom: 16px;">Please remember your Developer ID and Password as they cannot be recovered</p>
+                
+                <label class="helper-text">Enter your unique Developer ID</label>
+                <input type="text" id="dev-id" placeholder="Example ID">
+                
+                <label class="helper-text">Set your Password</label>
+                <input type="password" id="dev-pass" placeholder="Password">
+                
+                <label class="helper-text">Current Date and Time</label>
+                <input type="datetime-local" id="login-time">
+                
+                <p id="auth-error" style="color: var(--danger); font-size: 0.85rem; margin-bottom: 8px;"></p>
+                
+                <button class="primary" onclick="submitAuth()" style="margin-top: 12px;">Continue</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 2: Demo -->
+    <div id="screen-demo" class="screen">
+        <div class="auth-container" style="align-items: flex-start; padding: 40px 20px; overflow-y: auto;">
+            <div class="auth-card" style="text-align: left; max-width: 600px; margin: 0 auto;">
+                <h2 style="text-align: center; margin-bottom: 24px;">Complete Guide to SanityOS</h2>
+                
+                <h3 style="margin-top: 16px;">Dashboard</h3>
+                <p style="color: var(--text-muted); margin-bottom: 12px; font-size: 0.95rem;">When you enter the app your screen is divided The left panel shows your upcoming week at a glance The right panel is your Priority Queue where you will add and rank all your tasks</p>
+                
+                <h3 style="margin-top: 16px;">Monthly Calendar</h3>
+                <p style="color: var(--text-muted); margin-bottom: 12px; font-size: 0.95rem;">View all your tasks mapped out across a full twenty eight day view so you never miss what is coming up</p>
+                
+                <h3 style="margin-top: 16px;">Late Events</h3>
+                <p style="color: var(--text-muted); margin-bottom: 12px; font-size: 0.95rem;">Missed a deadline It automatically moves to the Late Events tab where you can forgive yourself and set a new date or mark it as done</p>
+                
+                <h3 style="margin-top: 16px;">Completed</h3>
+                <p style="color: var(--text-muted); margin-bottom: 24px; font-size: 0.95rem;">When you finish something it goes to the Completed tab Check out the Proud of Yourself list there for a baseline of daily achievements</p>
+                
+                <button class="primary" onclick="startApp()" style="width: 100%; margin-top: 12px;">Start Using SanityOS</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- SCREEN 3: App Interface -->
+    <div id="screen-app" class="screen">
+        <div class="top-nav">
+            <div class="nav-brand">SanityOS</div>
+            <div class="nav-links">
+                <button class="nav-btn active" onclick="switchTab('dashboard')">Dashboard</button>
+                <button class="nav-btn" onclick="switchTab('calendar')">Monthly Calendar</button>
+                <button class="nav-btn" onclick="switchTab('late')">Late Events</button>
+                <button class="nav-btn" onclick="switchTab('completed')">Completed</button>
+                <button class="nav-btn" onclick="switchTab('share')">Share</button>
+            </div>
+            <div class="user-info">
+                <span>User <span id="header-user-info"></span></span>
+                <button onclick="logout()" style="padding: 6px 12px; font-size: 0.8rem; margin-left: 8px;">Log Out</button>
+            </div>
+        </div>
+
+        <!-- Tab: Dashboard -->
+        <div id="tab-dashboard" class="content-area active" style="display: block;">
+            <div class="split-dashboard">
+                <div class="panel panel-left">
+                    <h2>Weekly Overview</h2>
+                    <p class="subtitle">Your scheduled events for the upcoming days</p>
+                    <div class="calendar-grid" id="week-grid" style="grid-template-columns: repeat(7, 1fr);">
+                    </div>
+                </div>
+                
+                <div class="panel panel-right">
+                    <h2>Priority Queue</h2>
+                    <p class="subtitle">Add tasks Let the system rank them</p>
+                    
+                    <div class="add-task-form">
+                        <input type="text" id="task-title" placeholder="What needs doing">
+                        <div class="form-row">
+                            <div>
+                                <label class="helper-text">Importance 1 to 10</label>
+                                <input type="number" id="task-priority" min="1" max="10" value="5">
+                            </div>
+                            <div>
+                                <label class="helper-text">Date</label>
+                                <input type="date" id="task-date">
+                            </div>
+                        </div>
+                        <div style="margin-bottom: 12px;">
+                            <label style="font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                                <input type="checkbox" id="task-time-toggle" onchange="toggleTimeInputs()" style="width: auto; margin: 0;">
+                                Add specific time optional
+                            </label>
+                        </div>
+                        <div class="form-row" id="time-inputs" style="display: none;">
+                            <div>
+                                <label class="helper-text">Start Time</label>
+                                <input type="time" id="task-time-start" step="900">
+                            </div>
+                            <div>
+                                <label class="helper-text">End Time</label>
+                                <input type="time" id="task-time-end" step="900">
+                            </div>
+                        </div>
+                        <button class="primary" onclick="addTask()">Add to Queue</button>
+                    </div>
+
+                    <div id="priority-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Monthly Calendar -->
+        <div id="tab-calendar" class="content-area" style="display: none;">
+            <div class="panel">
+                <h2>Full Month View</h2>
+                <p class="subtitle">All active events mapped out</p>
+                <div class="calendar-grid" id="month-grid">
+                </div>
+            </div>
+        </div>
+
+        <!-- Tab: Late Events -->
+        <div id="tab-late" class="content-area" style="display: none;">
+            <div class="panel center-card">
+                <h2>Overdue Events</h2>
+                <p class="subtitle">These deadlines have passed Reassign them or complete them</p>
+                <div id="late-list"></div>
+            </div>
+        </div>
+
+        <!-- Tab: Completed -->
+        <div id="tab-completed" class="content-area" style="display: none;">
+            <div class="panel center-card">
+                <h2>Completed and Proud</h2>
+                <p class="subtitle">A baseline of your accomplishments</p>
+                
+                <ul class="proud-list">
+                    <li><span class="checkbox-fake"></span> You are alive and breathing today</li>
+                    <li><span class="checkbox-fake"></span> You showed up to organize your life today</li>
+                    <li><span class="checkbox-fake"></span> You took the first step by opening this app</li>
+                </ul>
+
+                <h3 style="margin-bottom: 12px; font-size: 1rem;">Finished Events</h3>
+                <div id="completed-list"></div>
+            </div>
+        </div>
+
+        <!-- Tab: Share -->
+        <div id="tab-share" class="content-area" style="display: none;">
+            <div class="panel center-card" style="text-align: center; padding: 60px 24px;">
+                <div style="font-size: 4rem; margin-bottom: 20px;">X</div>
+                <h2>Under Maintenance</h2>
+                <p class="subtitle" style="font-size: 1.1rem;">Our social servers are currently napping Event sharing is coming soon Until then protect your sanity alone</p>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Modal for Snooze and Micro Steps -->
+    <div id="snooze-modal" class="modal-overlay">
+        <div class="modal-content glass-panel" style="text-align: center;">
+            <h2 id="modal-title">Procrastination Escape Hatch</h2>
+            <p class="subtitle" style="margin-top: 8px;" id="modal-subtitle">You are avoiding this task Pick an option below to trick your brain into starting</p>
+            
+            <div id="modal-buttons" style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px;">
+                <button class="primary" onclick="triggerRoulette()">Spin the Task Roulette</button>
+                <button class="glass-button" onclick="triggerMicroStep()">Give me a Two Minute Micro Step instead</button>
+                <button class="glass-button" onclick="closeModal()">Nevermind I will just do it</button>
+            </div>
+
+            <div id="wheel-container" class="wheel-container">
+                <div class="wheel-pointer"></div>
+                <div id="roulette-wheel" class="roulette-wheel"></div>
+            </div>
+            
+            <div id="modal-result" style="display: none; flex-direction: column; align-items: center; gap: 16px; margin-top: 20px;">
+                <div id="modal-result-text" style="font-weight: 500; color: var(--text-main); padding: 16px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 12px; width: 100%;"></div>
+                <button class="primary" onclick="closeModal()">Okay</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentUser = null;
+        let tasks = [];
+        let isSignupMode = false;
+        let simulatedCurrentTime = null;
+        let rouletteInterval = null;
+
+        const dateObj = new Date();
+        const year = dateObj.getFullYear();
+        const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+        const day = String(dateObj.getDate()).padStart(2, '0');
+        const hours = String(dateObj.getHours()).padStart(2, '0');
+        const mins = String(dateObj.getMinutes()).padStart(2, '0');
+        
+        document.getElementById('task-date').value = `${year}-${month}-${day}`;
+        document.getElementById('login-time').value = `${year}-${month}-${day}T${hours}:${mins}`;
+
+        function goToAuth(isSignUp) {
+            isSignupMode = isSignUp;
+            document.getElementById('screen-landing').classList.remove('active');
+            document.getElementById('screen-auth').classList.add('active');
+            if (isSignUp) {
+                document.getElementById('signup-warning').style.display = 'block';
+            } else {
+                document.getElementById('signup-warning').style.display = 'none';
+            }
+        }
+
+        function submitAuth() {
+            const user = document.getElementById('dev-id').value.trim();
+            const pass = document.getElementById('dev-pass').value.trim();
+            const timeVal = document.getElementById('login-time').value;
+
+            if(!user || !pass || !timeVal) {
+                document.getElementById('auth-error').innerText = 'Please fill out all fields';
+                return;
+            }
+            
+            document.getElementById('auth-error').innerText = '';
+            currentUser = user;
+            simulatedCurrentTime = new Date(timeVal).getTime();
+            
+            document.getElementById('screen-auth').classList.remove('active');
+            
+            if (isSignupMode) {
+                document.getElementById('screen-demo').classList.add('active');
+            } else {
+                startApp();
+            }
+        }
+
+        function startApp() {
+            loadData();
+            document.getElementById('screen-demo').classList.remove('active');
+            document.getElementById('screen-app').classList.add('active');
+            
+            document.getElementById('header-user-info').innerText = currentUser;
+            
+            checkLateEvents();
+            renderAll();
+        }
+
+        function logout() {
+            currentUser = null;
+            simulatedCurrentTime = null;
+            document.getElementById('screen-app').classList.remove('active');
+            document.getElementById('screen-landing').classList.add('active');
+            document.getElementById('dev-id').value = '';
+            document.getElementById('dev-pass').value = '';
+        }
+
+        function toggleTimeInputs() {
+            const timeContainer = document.getElementById('time-inputs');
+            const isChecked = document.getElementById('task-time-toggle').checked;
+            timeContainer.style.display = isChecked ? 'flex' : 'none';
+            if (!isChecked) {
+                document.getElementById('task-time-start').value = '';
+                document.getElementById('task-time-end').value = '';
+            }
+        }
+
+        function loadData() {
+            const saved = localStorage.getItem(`sanityOS_tasks_${currentUser}`);
+            if(saved) {
+                tasks = JSON.parse(saved);
+            } else {
+                tasks = [];
+            }
+        }
+
+        function saveData() {
+            localStorage.setItem(`sanityOS_tasks_${currentUser}`, JSON.stringify(tasks));
+        }
+
+        function addTask() {
+            const title = document.getElementById('task-title').value.trim();
+            const prio = parseInt(document.getElementById('task-priority').value);
+            const dateStr = document.getElementById('task-date').value;
+            const tStart = document.getElementById('task-time-start').value;
+            const tEnd = document.getElementById('task-time-end').value;
+
+            if(!title || !dateStr) return;
+
+            tasks.push({
+                id: Date.now(),
+                title: title,
+                priority: prio,
+                date: dateStr,
+                startTime: tStart || null,
+                endTime: tEnd || null,
+                status: 'active'
+            });
+
+            document.getElementById('task-title').value = '';
+            saveData();
+            checkLateEvents();
+            renderAll();
+        }
+
+        function setStatus(id, status) {
+            const t = tasks.find(x => x.id === id);
+            if(t) {
+                t.status = status;
+                saveData();
+                renderAll();
+            }
+        }
+
+        function checkLateEvents() {
+            if (!simulatedCurrentTime) return;
+            
+            let changed = false;
+            tasks.forEach(t => {
+                if(t.status === 'active') {
+                    let eventTimeStr = t.date;
+                    if (t.endTime) {
+                        eventTimeStr += `T${t.endTime}`;
+                    } else {
+                        eventTimeStr += `T23:59:00`;
+                    }
+                    const eventTimeMs = new Date(eventTimeStr).getTime();
+                    
+                    if(eventTimeMs < simulatedCurrentTime) {
+                        t.status = 'late';
+                        changed = true;
+                    }
+                }
+            });
+            if(changed) {
+                saveData();
+            }
+        }
+
+        function openSnooze(id) {
+            currentSnoozeTaskId = id;
+            document.getElementById('modal-buttons').style.display = 'flex';
+            document.getElementById('wheel-container').style.display = 'none';
+            document.getElementById('modal-result').style.display = 'none';
+            
+            const wheel = document.getElementById('roulette-wheel');
+            wheel.style.transition = 'none';
+            wheel.style.transform = 'rotate(0deg)';
+            
+            document.getElementById('snooze-modal').classList.add('active');
+        }
+
+        function triggerRoulette() {
+            const activeTasks = tasks.filter(t => t.status === 'active' || t.status === 'late');
+            if(activeTasks.length <= 1) {
+                showModalResult("Not enough tasks to play roulette You just have to do this one");
+                return;
+            }
+
+            document.getElementById('modal-buttons').style.display = 'none';
+            document.getElementById('wheel-container').style.display = 'block';
+            
+            const wheel = document.getElementById('roulette-wheel');
+            wheel.innerHTML = '';
+            
+            const numTasks = activeTasks.length;
+            const sliceAngle = 360 / numTasks;
+            let conicString = [];
+            const colors = [
+                'rgba(59, 130, 246, 0.4)', 'rgba(16, 185, 129, 0.4)', 
+                'rgba(239, 68, 68, 0.4)', 'rgba(245, 158, 11, 0.4)', 
+                'rgba(139, 92, 246, 0.4)', 'rgba(236, 72, 153, 0.4)'
+            ];
+
+            for(let i=0; i<numTasks; i++) {
+                const color = colors[i % colors.length];
+                const startAngle = i * sliceAngle;
+                const endAngle = (i + 1) * sliceAngle;
+                
+                conicString.push(`${color} ${startAngle}deg ${endAngle}deg`);
+                
+                const centerAngle = startAngle + (sliceAngle / 2);
+                const wrapper = document.createElement('div');
+                wrapper.className = 'wheel-label-wrapper';
+                wrapper.style.transform = `rotate(${centerAngle - 90}deg)`;
+                wrapper.innerHTML = `<div class="wheel-label">${activeTasks[i].title}</div>`;
+                wheel.appendChild(wrapper);
+            }
+            
+            wheel.style.background = `conic-gradient(${conicString.join(', ')})`;
+            
+            const winnerIndex = Math.floor(Math.random() * numTasks);
+            const winningTask = activeTasks[winnerIndex];
+            
+            const centerAngle = (winnerIndex * sliceAngle) + (sliceAngle / 2);
+            const targetAngle = 360 - centerAngle; 
+            const totalRotation = targetAngle + (360 * 5); 
+            
+            void wheel.offsetWidth; 
+            
+            wheel.style.transition = 'transform 4s cubic-bezier(0.17, 0.67, 0.12, 0.99)';
+            wheel.style.transform = `rotate(${totalRotation}deg)`;
+            
+            setTimeout(() => {
+                showModalResult(`Roulette landed on ${winningTask.title} Go do that instead`);
+            }, 4200);
+        }
+
+        function triggerMicroStep() {
+            const vagueSteps = [
+                "Micro Step Open your workspace and stare at it for 30 seconds Do not do anything else",
+                "Micro Step Create a completely blank document and type a title Then you can stop",
+                "Micro Step Put your phone in another room for exactly two minutes",
+                "Micro Step Drink a glass of water and read the first sentence of the task out loud"
+            ];
+            const randomStep = vagueSteps[Math.floor(Math.random() * vagueSteps.length)];
+            showModalResult(randomStep);
+        }
+
+        function showModalResult(text) {
+            document.getElementById('modal-buttons').style.display = 'none';
+            document.getElementById('wheel-container').style.display = 'none';
+            const resContainer = document.getElementById('modal-result');
+            const resText = document.getElementById('modal-result-text');
+            
+            resText.innerText = text;
+            resContainer.style.display = 'flex';
+        }
+
+        function closeModal() {
+            document.getElementById('snooze-modal').classList.remove('active');
+            currentSnoozeTaskId = null;
+        }
+
+        function switchTab(tabId) {
+            document.querySelectorAll('.content-area').forEach(el => el.style.display = 'none');
+            document.querySelectorAll('.nav-btn').forEach(el => el.classList.remove('active'));
+            
+            document.getElementById(`tab-${tabId}`).style.display = 'block';
+            event.target.classList.add('active');
+        }
+
+        function renderAll() {
+            renderPriorityList();
+            renderWeekCalendar();
+            renderMonthCalendar();
+            renderLate();
+            renderCompleted();
+        }
+
+        function formatEventTime(t) {
+            if(!t.startTime) return 'All Day';
+            return `${t.startTime} to ${t.endTime || 'End'}`;
+        }
+
+        function renderPriorityList() {
+            const container = document.getElementById('priority-list');
+            container.innerHTML = '';
+            
+            let active = tasks.filter(t => t.status === 'active');
+            active.sort((a, b) => b.priority - a.priority);
+
+            active.forEach(t => {
+                const isHigh = t.priority >= 8;
+                container.innerHTML += `
+                    <div class="task-card">
+                        <div class="task-header">
+                            <div>
+                                <div class="task-title">${t.title}</div>
+                                <div class="task-meta">Date ${t.date} Time ${formatEventTime(t)}</div>
+                            </div>
+                            <span class="priority-badge ${isHigh ? 'p-high' : ''}">Priority ${t.priority} of 10</span>
+                        </div>
+                        <div class="task-actions">
+                            <button class="success" onclick="setStatus(${t.id}, 'completed')">Done</button>
+                            <button onclick="openSnooze()">Too Scared to Start</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderLate() {
+            const container = document.getElementById('late-list');
+            container.innerHTML = '';
+            const lateTasks = tasks.filter(t => t.status === 'late');
+            
+            if(lateTasks.length === 0) {
+                container.innerHTML = '<p class="subtitle">Nothing is late Good job</p>';
+                return;
+            }
+
+            lateTasks.forEach(t => {
+                container.innerHTML += `
+                    <div class="task-card" style="border-left: 3px solid var(--danger);">
+                        <div class="task-header">
+                            <div>
+                                <div class="task-title">${t.title}</div>
+                                <div class="task-meta">Was due ${t.date}</div>
+                            </div>
+                            <span class="priority-badge p-high">Priority ${t.priority} of 10</span>
+                        </div>
+                        <div class="task-actions">
+                            <button class="success" onclick="setStatus(${t.id}, 'completed')">I actually finished it</button>
+                            <button class="primary" onclick="setStatus(${t.id}, 'active')">Set New Deadline</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderCompleted() {
+            const container = document.getElementById('completed-list');
+            container.innerHTML = '';
+            const doneTasks = tasks.filter(t => t.status === 'completed');
+            
+            if(doneTasks.length === 0) {
+                container.innerHTML = '<p class="subtitle">Complete a task to see it here</p>';
+                return;
+            }
+
+            doneTasks.forEach(t => {
+                container.innerHTML += `
+                    <div class="task-card" style="opacity: 0.7;">
+                        <div class="task-title" style="text-decoration: line-through;">${t.title}</div>
+                    </div>
+                `;
+            });
+        }
+
+        function renderWeekCalendar() {
+            const grid = document.getElementById('week-grid');
+            grid.innerHTML = '';
+            
+            let baseDate = new Date();
+            if (simulatedCurrentTime) {
+                baseDate = new Date(simulatedCurrentTime);
+            }
+            
+            for(let i = 0; i < 7; i++) {
+                let d = new Date(baseDate.getTime());
+                d.setDate(d.getDate() + i);
+                
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const dayStr = String(d.getDate()).padStart(2, '0');
+                const dateStr = `${y}-${m}-${dayStr}`;
+                
+                const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+                
+                const dayDiv = document.createElement('div');
+                dayDiv.className = 'cal-day';
+                dayDiv.innerHTML = `<div class="day-num">${dayName} ${d.getDate()}</div>`;
+                
+                const daysTasks = tasks.filter(t => t.date === dateStr && t.status !== 'completed');
+                daysTasks.forEach(t => {
+                    dayDiv.innerHTML += `<div class="cal-event-badge ${t.priority >= 8 ? 'high-priority' : ''}">${t.title}</div>`;
+                });
+                
+                grid.appendChild(dayDiv);
+            }
+        }
+
+        function renderMonthCalendar() {
+            const grid = document.getElementById('month-grid');
+            grid.innerHTML = '';
+            
+            let baseDate = new Date();
+            if (simulatedCurrentTime) {
+                baseDate = new Date(simulatedCurrentTime);
+            }
+            
+            for(let i = 0; i < 28; i++) {
+                let d = new Date(baseDate.getTime());
+                d.setDate(d.getDate() + (i - 5));
+                
+                const y = d.getFullYear();
+                const m = String(d.getMonth() + 1).padStart(2, '0');
+                const dayStr = String(d.getDate()).padStart(2, '0');
+                const dateStr = `${y}-${m}-${dayStr}`;
+                
+                const dayDiv = document.createElement('div');
+                dayDiv.className = 'cal-day';
+                dayDiv.innerHTML = `<div class="day-num">${d.getDate()}</div>`;
+                
+                const daysTasks = tasks.filter(t => t.date === dateStr && t.status !== 'completed');
+                daysTasks.forEach(t => {
+                    dayDiv.innerHTML += `<div class="cal-event-badge ${t.priority >= 8 ? 'high-priority' : ''}">${t.title}</div>`;
+                });
+                
+                grid.appendChild(dayDiv);
+            }
+        }
+
+    </script>
+</body>
+</html>
